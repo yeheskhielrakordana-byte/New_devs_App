@@ -186,7 +186,10 @@ export class SecureAPIClient {
         // Check if it's a valid JWT
         else if (token.includes('.') && token.split('.').length === 3) {
           const payload = JSON.parse(atob(token.split('.')[1]));
-          extractedTenantId = payload.user_metadata?.tenant_id || payload.tenant_id;
+          extractedTenantId =
+            payload.user_metadata?.tenant_id ||
+            payload.app_metadata?.tenant_id ||
+            payload.tenant_id;
         }
 
         if (extractedTenantId) {
@@ -243,9 +246,10 @@ export class SecureAPIClient {
    * Validate tenant ID format for security
    */
   private isValidTenantId(tenantId: string): boolean {
-    // Check for UUID format (basic validation)
+    // Allow UUIDs and safe alphanumeric/hyphen tenant slugs (e.g., tenant-a, tenant-b)
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    return typeof tenantId === 'string' && tenantId.length > 0 && uuidRegex.test(tenantId);
+    const slugRegex = /^[a-z0-9][a-z0-9_-]{1,63}$/i;
+    return typeof tenantId === 'string' && tenantId.length > 0 && (uuidRegex.test(tenantId) || slugRegex.test(tenantId));
   }
 
   /**
@@ -1450,10 +1454,26 @@ export class SecureAPIClient {
 
   // ============= DASHBOARD API =============
   /**
-   * Get dashboard summary with optional simulation header
+   * Get list of properties scoped to the authenticated tenant
    */
-  async getDashboardSummary(propertyId: string, options?: { simulatedTenant?: string, timestamp?: number }) {
+  async getDashboardProperties() {
+    return this.request<{ properties: Array<{ id: string; name: string; timezone: string }> }>('/api/v1/dashboard/properties');
+  }
+
+  /**
+   * Get dashboard summary with optional month/year filter
+   */
+  async getDashboardSummary(propertyId: string, options?: {
+    simulatedTenant?: string;
+    timestamp?: number;
+    month?: number;
+    year?: number;
+  }) {
     const queryParams = new URLSearchParams({ property_id: propertyId });
+    if (options?.month !== undefined && options?.year !== undefined) {
+      queryParams.append('month', options.month.toString());
+      queryParams.append('year', options.year.toString());
+    }
     if (options?.timestamp) {
       queryParams.append('_t', options.timestamp.toString());
     }
